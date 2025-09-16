@@ -1,0 +1,120 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: This template deploys an S3 bucket, a Glue IAM service role, and an Athena WorkGroup for the Jason_ETL_with_AWS_testing project.
+
+Parameters:
+  S3BucketForProject: 
+    Description: ETL AWS Testing
+    Type: String 
+
+Resources:
+  S3BucketForETLProject:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref S3BucketForProject
+      Tags:
+        - Key: "project"
+          Value: "Jason_ETL_with_AWS_testing"
+
+  GlueIAMRoleForETL:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: JasonETLGlueRole
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - glue.amazonaws.com
+            Action:
+              - sts:AssumeRole
+      Policies:
+        - PolicyName: JasonETLGlueServicePolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - glue:*
+                  - lakeformation:*
+                  - s3:GetBucketLocation
+                  - s3:ListBucket
+                  - s3:ListAllMyBuckets
+                  - s3:GetBucketAcl
+                  - ec2:DescribeVpcEndpoints
+                  - ec2:DescribeRouteTables
+                  - ec2:CreateNetworkInterface
+                  - ec2:DeleteNetworkInterface
+                  - ec2:DescribeNetworkInterfaces
+                  - ec2:DescribeSecurityGroups
+                  - ec2:DescribeSubnets
+                  - ec2:DescribeVpcAttribute
+                  - iam:ListRolePolicies
+                  - iam:GetRole
+                  - iam:GetRolePolicy
+                  - cloudwatch:PutMetricData
+                Resource: "*"
+              - Effect: Allow
+                Action: 
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                Resource: 
+                  - arn:aws:s3:::aws-glue-*/*
+                  - arn:aws:s3:::*/*aws-glue-*/*
+                  - !GetAtt S3BucketForETLProject.Arn
+                  - !Join 
+                    - ''
+                    - - !GetAtt S3BucketForETLProject.Arn
+                      - /*
+              - Effect: Allow
+                Action: 
+                  - s3:GetObject
+                Resource: 
+                  - arn:aws:s3:::crawler-public*
+                  - arn:aws:s3:::aws-glue-*
+              - Effect: Allow 
+                Action: 
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: arn:aws:logs:*:*:*:/aws-glue/*
+              - Effect: Allow
+                Action: 
+                  - ec2:CreateTags
+                  - ec2:DeleteTags
+                Resource: 
+                  - arn:aws:ec2:*:*:network-interface/*
+                  - arn:aws:ec2:*:*:security-group/*
+                  - arn:aws:ec2:*:*:instance/*
+                Condition: 
+                  ForAllValues:StringEquals:
+                    aws:TagKeys:
+                      - aws-glue-service-resource
+                    
+  AthenaWorkGroupForETL:
+    Type: AWS::Athena::WorkGroup
+    Properties:
+      Name: JasonETLAthenaWorkGroup
+      Description: The Athena WorkGroup for Jason_ETL_with_AWS_testing project.
+      State: ENABLED
+      WorkGroupConfiguration:
+        BytesScannedCutoffPerQuery: 200000000
+        EnforceWorkGroupConfiguration: false
+        PublishCloudWatchMetricsEnabled: false
+        RequesterPaysEnabled: true
+        ResultConfiguration:
+          OutputLocation: !Sub s3://${S3BucketForETLProject}/athena
+
+Outputs:
+  ETLS3Bucket:
+    Description: A reference to the created S3 bucket for Jason_ETL_with_AWS_testing
+    Value: !Ref S3BucketForETLProject
+
+  ETLGlueRole:
+    Description: The IAM Role for AWS Glue in Jason_ETL_with_AWS_testing
+    Value: !Ref GlueIAMRoleForETL
+
+  ETLAthenaWorkGroup:
+    Description: The Athena WorkGroup for Jason_ETL_with_AWS_testing
+    Value: !Ref AthenaWorkGroupForETL
